@@ -1,0 +1,120 @@
+"""Telegram Bot API notifier for MNL-NRT flight & seat sale alerts."""
+
+from __future__ import annotations
+
+import html
+import logging
+import os
+from typing import Sequence
+
+import requests
+
+from src.config import ADULTS, BAGGAGE_KG_PER_PAX, PRICE_THRESHOLD_PHP
+from src.flight_search import FlightDeal
+from src.seat_sale_monitor import SeatSaleAlert
+
+logger = logging.getLogger(__name__)
+
+TELEGRAM_API_TEMPLATE = "https://api.telegram.org/bot{token}/sendMessage"
+MAX_MESSAGE_LEN = 3900
+
+
+def format_alert_message(
+    cheap_deals: Sequence[FlightDeal],
+    seat_sales: Sequence[SeatSaleAlert],
+    best_overall: FlightDeal | None = None,
+    max_deals_shown: int = 8,
+) -> str:
+    """Build an HTML-formatted Telegram message summarizing deals and seat sales."""
+    lines: list[str] = [
+        "<b>✈️ MNL ⇄ NRT Flight Tracker Alert</b>",
+        f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg checked bag each both ways • Jan 15–Feb 28, 2027 (8–10d)</i>",
+        "",
+    ]
+
+    if cheap_deals:
+        lines.append(f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(cheap_deals)} found):</b>")
+        for idx, deal in enumerate(cheap_deals[:max_deals_shown], start=1):
+            stops = "Nonstop" if deal.stops_outbound == 0 else f"{deal.stops_outbound} stop"
+            airline = html.escape(deal.airline_label)
+            bag_note = html.escape(deal.baggage.note)
+            url = html.escape(deal.booking_url, quote=True)
+            lines.append(
+                f"{idx}. <b>₱{deal.total_php:,}</b> — {deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
+                f"   • {airline} ({stops})\n"
+                f"   • Base: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
+                f"   • <a href=\"{url}\">View on Google Flights</a>"
+            )
+        if len(cheap_deals) > max_deals_shown:
+            lines.append(f"<i>…and {len(cheap_deals) - max_deals_shown} more deals under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
+        lines.append("")
+
+    if seat_sales:
+        lines.append(f"<b>🏷️ Seat Sale Alerts ({len(seat_sales)}):</b>")
+        for sale in seat_sales[:8]:
+            airline = html.escape(sale.airline)
+            title = html.escape(sale.title)
+            url = html.escape(sale.url, quote=True)
+            lines.append(f"• <b>{airline}</b>: {title} (<a href=\"{url}\">Link</a>)")
+        lines.append("")
+
+    if best_overall and not cheap_deals:
+        stops = "Nonstop" if best_overall.stops_outbound == 0 else f"{best_overall.stops_outbound} stop"
+        lines.append(
+            f"<b>📊 Best Overall Right Now:</b> ₱{best_overall.total_php:,} "
+            f"({html.escape(best_overall.airline_label)}, {stops}, "
+            f"{best_overall.depart_date} → {best_overall.return_date})"
+        )
+
+    return "\n".join(lines).strip()
+
+
+def _split_message(text: str, limit: int = MAX_MESSAGE_LEN) -> list[str]:
+    if len(text) <= limit:
+        return [text]
+    chunks: list[str] = []
+    current: list[str] = []
+    current_len = 0
+    for line in text.splitlines(keepends=True):
+        if current_len + len(line) > limit and current:
+            chunks.append("".join(current).strip())
+            current = [line]
+            current_len = len(line)
+        else:
+            current.append(line)
+            current_len += len(line)
+    if current:
+        chunks.append("".join(current).strip())
+    return chunks
+
+
+def send_telegram_message(
+    text: str,
+    bot_token: str | None = None,
+    chat_id: str | None = None,
+    dry_run: bool = False,
+) -> bool:
+    """Send an HTML message via Telegram Bot API. Returns True if sent (or dry-run)."""
+    token = (bot_token or os.getenv("TELEGRAM_BOT_TOKEN", "")).strip()
+    cid = (chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+
+    if dry_run or not token or not cid:
+        if not dry_run:
+            logger.warning("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set; printing message instead.")
+        print(text)
+        return False
+
+    endpoint = TELEGRAM_API_TEMPLATE.format(token=token)
+    for chunk in _split_message(text):
+        resp = requests.post(
+            endpoint,
+            json={
+                "chat_id": cid,
+                "text": chunk,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+    return True

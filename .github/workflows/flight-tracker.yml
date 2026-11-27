@@ -1,0 +1,56 @@
+name: MNL-NRT Flight Tracker
+
+on:
+  schedule:
+    # Run every 6 hours (00:00, 06:00, 12:00, 18:00 UTC)
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (do not send Telegram message)'
+        type: boolean
+        default: false
+      max_searches:
+        description: 'Max flight date queries (0 = all)'
+        type: string
+        default: '0'
+
+jobs:
+  track-flights:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore alert deduplication state
+        uses: actions/cache@v4
+        with:
+          path: state
+          key: mnl-nrt-state-${{ github.run_id }}
+          restore-keys: |
+            mnl-nrt-state-
+
+      - name: Run MNL-NRT flight & seat sale tracker
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ -n "${{ inputs.max_searches }}" ] && [ "${{ inputs.max_searches }}" != "0" ]; then
+            ARGS="$ARGS --max-searches ${{ inputs.max_searches }}"
+          fi
+          python -m src.main $ARGS

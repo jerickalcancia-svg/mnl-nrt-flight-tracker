@@ -1,0 +1,145 @@
+"""Unit tests for the MNL-NRT flight tracker."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+
+from src.baggage import estimate_baggage_fee
+from src.flight_search import FlightDeal, generate_date_pairs
+from src.seat_sale_monitor import SeatSaleAlert, detect_fare_seat_sales, extract_promos_from_html
+from src.state import AlertState
+from src.telegram_notifier import format_alert_message
+
+
+def test_baggage_fees_for_target_airlines() -> None:
+    ceb = estimate_baggage_fee("5J", ["Cebu Pacific"], adults=2)
+    assert ceb.total_round_trip_php == 8_000  # 2000 * 2 adults * 2 ways
+    assert not ceb.included_in_base
+
+    airasia = estimate_baggage_fee("Z2", ["Philippines AirAsia"], adults=2)
+    assert airasia.total_round_trip_php == 8_400  # 2100 * 2 * 2
+
+    jetstar = estimate_baggage_fee("GK", ["Jetstar"], adults=2)
+    assert jetstar.total_round_trip_php == 9_600  # 2400 * 2 * 2
+
+    pal = estimate_baggage_fee("PR", ["Philippine Airlines"], adults=2)
+    assert pal.total_round_trip_php == 0
+    assert pal.included_in_base
+
+
+def test_baggage_name_fallback() -> None:
+    ceb = estimate_baggage_fee("", ["Cebu Pacific"], adults=2)
+    assert ceb.total_round_trip_php == 8_000
+
+
+def test_generate_date_pairs_window_and_durations() -> None:
+    pairs = generate_date_pairs(
+        start_date=date(2027, 1, 15),
+        end_date=date(2027, 2, 28),
+        min_days=8,
+        max_days=10,
+        stride=1,
+    )
+    assert len(pairs) > 0
+    for dep, ret in pairs:
+        assert date(2027, 1, 15) <= dep <= date(2027, 2, 28)
+        assert date(2027, 1, 15) <= ret <= date(2027, 2, 28)
+        assert 8 <= (ret - dep).days <= 10
+
+
+def test_seat_sale_html_extraction_and_fare_detection() -> None:
+    html = """
+    <html><body>
+      <h2>Cebu Pacific Piso Sale to Japan &amp; Tokyo Narita!</h2>
+      <a href="/en-PH/promos/japan-sale">Fly to Narita from PHP 88 base fare</a>
+      <a href="/about">About Us</a>
+    </body></html>
+    """
+    promos = extract_promos_from_html("Cebu Pacific", "https://www.cebupacificair.com/en-PH/pages/seat-sale", html)
+    assert len(promos) >= 1
+    assert any("Piso Sale" in p.title or "Narita" in p.title for p in promos)
+
+    deal = FlightDeal(
+        depart_date=date(2027, 1, 20),
+        return_date=date(2027, 1, 29),
+        trip_days=9,
+        airline_code="5J",
+        airlines=("Cebu Pacific",),
+        base_price_php=11_500,
+        baggage=estimate_baggage_fee("5J", ["Cebu Pacific"]),
+        total_php=19_500,
+        stops_outbound=0,
+        duration_outbound_min=265,
+        booking_url="https://www.google.com/travel/flights",
+    )
+    assert deal.is_fare_seat_sale
+    fare_sales = detect_fare_seat_sales([deal])
+    assert len(fare_sales) == 1
+    assert "19,500" in fare_sales[0].title
+
+
+def test_alert_state_dedup_and_price_drop(tmp_path) -> None:
+    state_file = tmp_path / "state.json"
+    state = AlertState()
+    deal = FlightDeal(
+        depart_date=date(2027, 2, 1),
+        return_date=date(2027, 2, 10),
+        trip_days=9,
+        airline_code="5J",
+        airlines=("Cebu Pacific",),
+        base_price_php=20_000,
+        baggage=estimate_baggage_fee("5J", ["Cebu Pacific"]),
+        total_php=28_000,
+        stops_outbound=0,
+        duration_outbound_min=265,
+        booking_url="https://www.google.com/travel/flights",
+    )
+    now = datetime(2027, 1, 1, 0, 0, tzinfo=timezone.utc)
+    assert state.should_alert_deal(deal, now=now)
+    state.mark_deal_alerted(deal, now=now)
+
+    # Same price 6 hours later -> should not alert
+    assert not state.should_alert_deal(deal, now=now + timedelta(hours=6))
+
+    # Price drops by 600 PHP -> should re-alert
+    cheaper = FlightDeal(**{**deal.__dict__, "total_php": 27_400})
+    assert state.should_alert_deal(cheaper, now=now + timedelta(hours=6))
+
+    # After 24h cooldown -> should alert again
+    assert state.should_alert_deal(deal, now=now + timedelta(hours=25))
+
+    sale = SeatSaleAlert(
+        sale_id="ceb_123",
+        airline="Cebu Pacific",
+        title="Piso Sale",
+        url="https://www.cebupacificair.com",
+        source="promo_page",
+    )
+    assert state.should_alert_sale(sale, now=now)
+    state.mark_sale_alerted(sale, now=now)
+    assert not state.should_alert_sale(sale, now=now + timedelta(hours=6))
+
+    state.save(state_file)
+    reloaded = AlertState.load(state_file)
+    assert not reloaded.should_alert_sale(sale, now=now + timedelta(hours=6))
+
+
+def test_telegram_message_formatting() -> None:
+    deal = FlightDeal(
+        depart_date=date(2027, 1, 20),
+        return_date=date(2027, 1, 29),
+        trip_days=9,
+        airline_code="5J",
+        airlines=("Cebu Pacific",),
+        base_price_php=20_000,
+        baggage=estimate_baggage_fee("5J", ["Cebu Pacific"]),
+        total_php=28_000,
+        stops_outbound=0,
+        duration_outbound_min=265,
+        booking_url="https://www.google.com/travel/flights?a=1&b=2",
+    )
+    msg = format_alert_message([deal], [])
+    assert "₱28,000" in msg
+    assert "Cebu Pacific (5J)" in msg
+    assert "2027-01-20" in msg
+    assert "a=1&amp;b=2" in msg
