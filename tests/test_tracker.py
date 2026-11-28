@@ -137,3 +137,26 @@ def test_telegram_message_formatting() -> None:
     assert "Cebu Pacific (5J)" in msg
     assert "2027-01-20" in msg
     assert "a=1&amp;b=2" in msg
+
+
+def test_telegram_multiple_chat_ids(monkeypatch) -> None:
+    from src import telegram_notifier
+
+    sent_calls: list[dict] = []
+
+    class DummyResp:
+        def raise_for_status(self) -> None:
+            return None
+
+    def fake_post(url, json, timeout):
+        sent_calls.append({"url": url, "json": json})
+        return DummyResp()
+
+    monkeypatch.setattr(telegram_notifier.requests, "post", fake_post)
+    ok = telegram_notifier.send_telegram_message(
+        "Hello!",
+        bot_token="123:ABC",
+        chat_id="1075729984, 9988776655",
+    )
+    assert ok is True
+    assert [c["json"]["chat_id"] for c in sent_calls] == ["1075729984", "9988776655"]

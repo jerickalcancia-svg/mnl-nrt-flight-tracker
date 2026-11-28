@@ -94,27 +94,37 @@ def send_telegram_message(
     chat_id: str | None = None,
     dry_run: bool = False,
 ) -> bool:
-    """Send an HTML message via Telegram Bot API. Returns True if sent (or dry-run)."""
+    """Send an HTML message via Telegram Bot API to one or more comma-separated chat IDs."""
     token = (bot_token or os.getenv("TELEGRAM_BOT_TOKEN", "")).strip()
-    cid = (chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+    raw_cids = (chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+    chat_ids = [c.strip() for c in raw_cids.split(",") if c.strip()]
 
-    if dry_run or not token or not cid:
+    if dry_run or not token or not chat_ids:
         if not dry_run:
             logger.warning("TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set; printing message instead.")
         print(text)
         return False
 
     endpoint = TELEGRAM_API_TEMPLATE.format(token=token)
-    for chunk in _split_message(text):
-        resp = requests.post(
-            endpoint,
-            json={
-                "chat_id": cid,
-                "text": chunk,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
-            timeout=15,
-        )
-        resp.raise_for_status()
-    return True
+    chunks = _split_message(text)
+    sent_any = False
+
+    for cid in chat_ids:
+        try:
+            for chunk in chunks:
+                resp = requests.post(
+                    endpoint,
+                    json={
+                        "chat_id": cid,
+                        "text": chunk,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    },
+                    timeout=15,
+                )
+                resp.raise_for_status()
+            sent_any = True
+        except requests.RequestException as exc:
+            logger.error("Failed to send Telegram message to chat_id=%s: %s", cid, exc)
+
+    return sent_any
