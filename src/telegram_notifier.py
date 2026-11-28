@@ -28,7 +28,7 @@ def format_alert_message(
     """Build an HTML-formatted Telegram message summarizing deals and seat sales."""
     lines: list[str] = [
         "<b>✈️ MNL ⇄ NRT Flight Tracker Alert</b>",
-        f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg checked bag each both ways • Jan 15–Feb 28, 2027 (8–10d)</i>",
+        f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg checked bag each both ways • Jan 15–Feb 28, 2027 (8d / 7 nights)</i>",
         "",
     ]
 

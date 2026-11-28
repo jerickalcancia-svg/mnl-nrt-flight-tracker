@@ -1,6 +1,6 @@
 # MNL ⇄ NRT Flight & Seat Sale Tracker
 
-Automated GitHub Actions workflow (runs every 6 hours) that tracks round-trip **Manila (MNL) to Tokyo Narita (NRT)** flights for **2 adults** with **20kg checked baggage each both ways**, for **8–10 day trips between Jan 15 and Feb 28, 2027**.
+Automated GitHub Actions workflow (runs every 30 minutes) that tracks round-trip **Manila (MNL) to Tokyo Narita (NRT)** flights for **2 adults** with **20kg checked baggage each both ways**, for **8-day trips (7 nights, inclusive of flight days) between Jan 15 and Feb 28, 2027**.
 
 ## Alert Triggers
 

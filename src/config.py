@@ -11,8 +11,9 @@ DESTINATION = "NRT"
 WINDOW_START = date(2027, 1, 15)
 WINDOW_END = date(2027, 2, 28)
 
-MIN_TRIP_DAYS = 8
-MAX_TRIP_DAYS = 10
+# 7 nights = 8 calendar days inclusive of departure and return flight days
+MIN_TRIP_DAYS = 7
+MAX_TRIP_DAYS = 7
 
 ADULTS = 2
 BAGGAGE_KG_PER_PAX = 20

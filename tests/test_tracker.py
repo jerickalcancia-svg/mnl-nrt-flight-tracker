@@ -33,18 +33,12 @@ def test_baggage_name_fallback() -> None:
 
 
 def test_generate_date_pairs_window_and_durations() -> None:
-    pairs = generate_date_pairs(
-        start_date=date(2027, 1, 15),
-        end_date=date(2027, 2, 28),
-        min_days=8,
-        max_days=10,
-        stride=1,
-    )
+    pairs = generate_date_pairs()
     assert len(pairs) > 0
     for dep, ret in pairs:
         assert date(2027, 1, 15) <= dep <= date(2027, 2, 28)
         assert date(2027, 1, 15) <= ret <= date(2027, 2, 28)
-        assert 8 <= (ret - dep).days <= 10
+        assert (ret - dep).days == 7  # 8 calendar days inclusive of flight days
 
 
 def test_seat_sale_html_extraction_and_fare_detection() -> None:
