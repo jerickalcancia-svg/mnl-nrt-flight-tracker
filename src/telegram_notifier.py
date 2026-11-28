@@ -33,6 +33,14 @@ def _ceb_one_way_url(origin: str, dest: str, flight_date: str, adults: int) -> s
     )
 
 
+def _fmt_date(d) -> str:
+    return d.strftime("%b %-d")
+
+
+def _fmt_date_year(d) -> str:
+    return d.strftime("%b %-d, %Y")
+
+
 def _format_deal_line(idx: int, deal: FlightDeal, include_ceb_link: bool = True) -> str:
     stops = "Nonstop" if deal.stops_outbound == 0 else f"{deal.stops_outbound} stop"
     airline = html.escape(deal.airline_label)
@@ -52,11 +60,12 @@ def _format_deal_line(idx: int, deal: FlightDeal, include_ceb_link: bool = True)
         elif deal.airline_code.upper() == "PR" or "philippine airlines" in names_lower:
             links = f"<a href=\"https://www.philippineairlines.com/en/ph/home\">Book on PAL</a> | {links}"
     return (
-        f"{idx}. <b>₱{deal.total_php:,}</b> ({deal.origin}⇄{deal.destination}) — "
-        f"{deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
-        f"   • {airline} ({stops})\n"
-        f"   • Fare+Fuel: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
-        f"   • {links}"
+        f"<b>{idx}. ₱{deal.total_php:,}</b>\n"
+        f"📍 {deal.origin} ⇄ {deal.destination} • {airline} • {stops}\n"
+        f"📅 {_fmt_date(deal.depart_date)} → {_fmt_date_year(deal.return_date)} ({deal.trip_days + 1}d / {deal.trip_days}N)\n"
+        f"🧾 Fare+Fuel: ₱{deal.base_price_php:,} + Bags: ₱{deal.baggage.total_round_trip_php:,}\n"
+        f"   <i>({bag_note})</i>\n"
+        f"🔗 {links}"
     )
 
 
@@ -70,12 +79,9 @@ def format_alert_message(
 ) -> str:
     """Build an HTML-formatted Telegram message summarizing deals, 1-way fares, and seat sales."""
     lines: list[str] = [
-        "<b>✈️ PH (MNL/CRK) ⇄ Japan (NRT/NGO/FUK) Tracker</b>",
-        (
-            f"<i>{ADULTS} Adults • 1×20kg out + 2×20kg return • "
-            "Jan 15–Feb 28, 2027 (8d / 7 nights)</i>"
-        ),
-        "<i>Includes fuel surcharge &amp; bags • Excludes airport travel tax</i>",
+        "<b>✈️ PH ⇄ Japan Flight Tracker</b>",
+        f"<i>{ADULTS} Adults • 1×20kg Out + 2×20kg Back • 8d (7N)</i>",
+        "<i>Includes fuel surcharge &amp; bags • Excl. airport travel tax</i>",
         "",
     ]
 
@@ -83,25 +89,28 @@ def format_alert_message(
     regular_deals = [d for d in cheap_deals if d.total_php >= SUPER_DEAL_THRESHOLD_PHP]
 
     if super_deals:
-        lines.append(f"<b>🚨 SUPER DEAL — Under ₱{SUPER_DEAL_THRESHOLD_PHP:,} ({len(super_deals)} found):</b>")
+        lines.append(f"<b>🚨 SUPER DEAL — Under ₱{SUPER_DEAL_THRESHOLD_PHP:,} ({len(super_deals)})</b>")
+        lines.append("")
         for idx, deal in enumerate(super_deals[:max_deals_shown], start=1):
             lines.append(_format_deal_line(idx, deal, include_ceb_link=True))
+            lines.append("")
         if len(super_deals) > max_deals_shown:
             lines.append(f"<i>…and {len(super_deals) - max_deals_shown} more under ₱{SUPER_DEAL_THRESHOLD_PHP:,}.</i>")
-        lines.append("")
+            lines.append("")
 
     if regular_deals:
-        lines.append(
-            f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(regular_deals)} found):</b>"
-        )
+        lines.append(f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(regular_deals)})</b>")
+        lines.append("")
         for idx, deal in enumerate(regular_deals[:max_deals_shown], start=1):
             lines.append(_format_deal_line(idx, deal, include_ceb_link=True))
+            lines.append("")
         if len(regular_deals) > max_deals_shown:
             lines.append(f"<i>…and {len(regular_deals) - max_deals_shown} more under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
-        lines.append("")
+            lines.append("")
 
     if one_way_deals:
-        lines.append(f"<b>🎫 Cheap 1-Way Deals — Under ₱{ONE_WAY_THRESHOLD_PHP:,} ({len(one_way_deals)} found):</b>")
+        lines.append(f"<b>🎫 Cheap 1-Way — Under ₱{ONE_WAY_THRESHOLD_PHP:,} ({len(one_way_deals)})</b>")
+        lines.append("")
         for idx, ow in enumerate(one_way_deals[:max_deals_shown], start=1):
             stops = "Nonstop" if ow.stops == 0 else f"{ow.stops} stop"
             gf_url = html.escape(ow.booking_url, quote=True)
@@ -113,14 +122,15 @@ def format_alert_message(
                 )
                 links = f"<a href=\"{ceb_url}\">Book on Cebu Pacific</a> | {links}"
             lines.append(
-                f"{idx}. <b>₱{ow.total_php:,}</b> — {ow.from_airport} → {ow.to_airport} on {ow.flight_date}\n"
-                f"   • {html.escape(ow.airline_label)} ({stops}) | Base: ₱{ow.base_price_php:,} + Bag: ₱{ow.bag_fee_php:,}\n"
-                f"   • {links}"
+                f"<b>{idx}. ₱{ow.total_php:,}</b>\n"
+                f"📍 {ow.from_airport} → {ow.to_airport} • {html.escape(ow.airline_label)} • {stops}\n"
+                f"📅 {_fmt_date_year(ow.flight_date)}\n"
+                f"🧾 Base: ₱{ow.base_price_php:,} + Bag: ₱{ow.bag_fee_php:,}\n"
+                f"🔗 {links}\n"
             )
-        lines.append("")
 
     if seat_sales:
-        lines.append(f"<b>🏷️ Seat Sale Alerts ({len(seat_sales)}):</b>")
+        lines.append(f"<b>🏷️ Seat Sale Alerts ({len(seat_sales)})</b>")
         for sale in seat_sales[:8]:
             airline = html.escape(sale.airline)
             title = html.escape(sale.title)
@@ -130,19 +140,25 @@ def format_alert_message(
 
     if not cheap_deals and best_overall:
         stops = "Nonstop" if best_overall.stops_outbound == 0 else f"{best_overall.stops_outbound} stop"
-        lines.append(
-            f"<b>📊 No RT under ₱{PRICE_THRESHOLD_PHP:,} yet — Cheapest Right Now:</b>\n"
-            f"• <b>₱{best_overall.total_php:,}</b> ({best_overall.origin}⇄{best_overall.destination}, "
-            f"{html.escape(best_overall.airline_label)}, {stops}, "
-            f"{best_overall.depart_date} → {best_overall.return_date}, "
-            f"Fare+Fuel: ₱{best_overall.base_price_php:,} + Bags: ₱{best_overall.baggage.total_round_trip_php:,})"
-        )
+        lines.extend([
+            f"<b>📊 No RT under ₱{PRICE_THRESHOLD_PHP:,} yet</b>",
+            "",
+            "<b>Cheapest Round-Trip:</b>",
+            f"💰 <b>₱{best_overall.total_php:,}</b>",
+            f"📍 {best_overall.origin} ⇄ {best_overall.destination} • {html.escape(best_overall.airline_label)} • {stops}",
+            f"📅 {_fmt_date(best_overall.depart_date)} → {_fmt_date_year(best_overall.return_date)} ({best_overall.trip_days + 1}d / {best_overall.trip_days}N)",
+            f"🧾 Fare+Fuel: ₱{best_overall.base_price_php:,} + Bags: ₱{best_overall.baggage.total_round_trip_php:,}",
+        ])
     if not one_way_deals and best_one_way and not cheap_deals:
-        lines.append(
-            f"• <b>Cheapest 1-Way:</b> ₱{best_one_way.total_php:,} "
-            f"({best_one_way.from_airport} → {best_one_way.to_airport} on {best_one_way.flight_date}, "
-            f"Base: ₱{best_one_way.base_price_php:,} + Bag: ₱{best_one_way.bag_fee_php:,})"
-        )
+        stops_ow = "Nonstop" if best_one_way.stops == 0 else f"{best_one_way.stops} stop"
+        lines.extend([
+            "",
+            "<b>Cheapest 1-Way:</b>",
+            f"🎫 <b>₱{best_one_way.total_php:,}</b>",
+            f"📍 {best_one_way.from_airport} → {best_one_way.to_airport} • {html.escape(best_one_way.airline_label)} • {stops_ow}",
+            f"📅 {_fmt_date_year(best_one_way.flight_date)}",
+            f"🧾 Base: ₱{best_one_way.base_price_php:,} + Bag: ₱{best_one_way.bag_fee_php:,}",
+        ])
 
     return "\n".join(lines).strip()
 
