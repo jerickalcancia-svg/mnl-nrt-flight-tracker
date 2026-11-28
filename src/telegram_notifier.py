@@ -9,8 +9,8 @@ from typing import Sequence
 
 import requests
 
-from src.config import ADULTS, BAGGAGE_KG_PER_PAX, PRICE_THRESHOLD_PHP, SUPER_DEAL_THRESHOLD_PHP
-from src.flight_search import FlightDeal
+from src.config import ADULTS, BAGGAGE_KG_PER_PAX, ONE_WAY_THRESHOLD_PHP, PRICE_THRESHOLD_PHP, SUPER_DEAL_THRESHOLD_PHP
+from src.flight_search import FlightDeal, OneWayDeal
 from src.seat_sale_monitor import SeatSaleAlert
 
 logger = logging.getLogger(__name__)
@@ -36,9 +36,10 @@ def format_alert_message(
     cheap_deals: Sequence[FlightDeal],
     seat_sales: Sequence[SeatSaleAlert],
     best_overall: FlightDeal | None = None,
+    one_way_deals: Sequence[OneWayDeal] = (),
     max_deals_shown: int = 8,
 ) -> str:
-    """Build an HTML-formatted Telegram message summarizing deals and seat sales."""
+    """Build an HTML-formatted Telegram message summarizing deals, 1-way fares, and seat sales."""
     lines: list[str] = [
         "<b>✈️ MNL ⇄ NRT Flight Tracker Alert</b>",
         (
@@ -68,6 +69,18 @@ def format_alert_message(
             lines.append(_format_deal_line(idx, deal))
         if len(regular_deals) > max_deals_shown:
             lines.append(f"<i>…and {len(regular_deals) - max_deals_shown} more under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
+        lines.append("")
+
+    if one_way_deals:
+        lines.append(f"<b>🎫 Cheap 1-Way Deals — Under ₱{ONE_WAY_THRESHOLD_PHP:,} ({len(one_way_deals)} found):</b>")
+        for idx, ow in enumerate(one_way_deals[:max_deals_shown], start=1):
+            stops = "Nonstop" if ow.stops == 0 else f"{ow.stops} stop"
+            url = html.escape(ow.booking_url, quote=True)
+            lines.append(
+                f"{idx}. <b>₱{ow.total_php:,}</b> — {ow.from_airport} → {ow.to_airport} on {ow.flight_date}\n"
+                f"   • {html.escape(ow.airline_label)} ({stops}) | Base: ₱{ow.base_price_php:,} + Bag: ₱{ow.bag_fee_php:,}\n"
+                f"   • <a href=\"{url}\">View 1-Way</a>"
+            )
         lines.append("")
 
     if seat_sales:
