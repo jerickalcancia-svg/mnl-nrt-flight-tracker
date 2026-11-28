@@ -33,8 +33,8 @@ SUPER_DEAL_THRESHOLD_PHP = int(os.getenv("SUPER_DEAL_THRESHOLD_PHP", "30000"))
 # Cheap 1-way alert threshold for 2 adults (including 20kg bag each, excluding travel tax)
 ONE_WAY_THRESHOLD_PHP = int(os.getenv("ONE_WAY_THRESHOLD_PHP", "17500"))
 
-# Focus on Cebu Pacific (5J) and Philippine Airlines (PR) by default; set AIRLINE_FILTER="" for all.
-_raw_airlines = os.getenv("AIRLINE_FILTER", "5J,PR").strip()
+# Scan all airlines (including mixed-airline combinations) by default; set AIRLINE_FILTER="5J,PR" to restrict.
+_raw_airlines = os.getenv("AIRLINE_FILTER", "").strip()
 AIRLINE_FILTER: list[str] | None = [a.strip().upper() for a in _raw_airlines.split(",") if a.strip()] or None
 
 # Promo / seat-sale fare detection thresholds (base fare for 2 adults RT before baggage)
