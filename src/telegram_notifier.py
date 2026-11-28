@@ -39,14 +39,21 @@ def _format_deal_line(idx: int, deal: FlightDeal, include_ceb_link: bool = True)
     bag_note = html.escape(deal.baggage.note)
     gf_url = html.escape(deal.booking_url, quote=True)
     links = f"<a href=\"{gf_url}\">Google Flights</a>"
-    if include_ceb_link and (deal.airline_code.upper() == "5J" or "cebu pacific" in " ".join(deal.airlines).lower()):
-        ceb_url = html.escape(
-            _ceb_round_trip_url("MNL", "NRT", deal.depart_date.isoformat(), deal.return_date.isoformat(), ADULTS),
-            quote=True,
-        )
-        links = f"<a href=\"{ceb_url}\">Book on Cebu Pacific</a> | {links}"
+    names_lower = " ".join(deal.airlines).lower()
+    if include_ceb_link:
+        if deal.airline_code.upper() == "5J" or "cebu pacific" in names_lower:
+            ceb_url = html.escape(
+                _ceb_round_trip_url(
+                    deal.origin, deal.destination, deal.depart_date.isoformat(), deal.return_date.isoformat(), ADULTS
+                ),
+                quote=True,
+            )
+            links = f"<a href=\"{ceb_url}\">Book on Cebu Pacific</a> | {links}"
+        elif deal.airline_code.upper() == "PR" or "philippine airlines" in names_lower:
+            links = f"<a href=\"https://www.philippineairlines.com/en/ph/home\">Book on PAL</a> | {links}"
     return (
-        f"{idx}. <b>₱{deal.total_php:,}</b> — {deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
+        f"{idx}. <b>₱{deal.total_php:,}</b> ({deal.origin}⇄{deal.destination}) — "
+        f"{deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
         f"   • {airline} ({stops})\n"
         f"   • Fare+Fuel: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
         f"   • {links}"
@@ -63,7 +70,7 @@ def format_alert_message(
 ) -> str:
     """Build an HTML-formatted Telegram message summarizing deals, 1-way fares, and seat sales."""
     lines: list[str] = [
-        "<b>✈️ MNL ⇄ NRT Flight Tracker Alert</b>",
+        "<b>✈️ PH (MNL/CRK) ⇄ Japan (NRT/NGO/FUK) Tracker</b>",
         (
             f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg bag each both ways • "
             "Jan 15–Feb 28, 2027 (8d / 7 nights)</i>"
@@ -125,7 +132,8 @@ def format_alert_message(
         stops = "Nonstop" if best_overall.stops_outbound == 0 else f"{best_overall.stops_outbound} stop"
         lines.append(
             f"<b>📊 No RT under ₱{PRICE_THRESHOLD_PHP:,} yet — Cheapest Right Now:</b>\n"
-            f"• <b>₱{best_overall.total_php:,}</b> ({html.escape(best_overall.airline_label)}, {stops}, "
+            f"• <b>₱{best_overall.total_php:,}</b> ({best_overall.origin}⇄{best_overall.destination}, "
+            f"{html.escape(best_overall.airline_label)}, {stops}, "
             f"{best_overall.depart_date} → {best_overall.return_date}, "
             f"Fare+Fuel: ₱{best_overall.base_price_php:,} + Bags: ₱{best_overall.baggage.total_round_trip_php:,})"
         )

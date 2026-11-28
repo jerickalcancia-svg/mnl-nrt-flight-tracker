@@ -41,7 +41,11 @@ class AlertState:
 
     @staticmethod
     def _deal_key(deal: FlightDeal) -> str:
-        return f"{deal.airline_code or deal.airline_label}|{deal.depart_date.isoformat()}|{deal.return_date.isoformat()}"
+        return (
+            f"{deal.airline_code or deal.airline_label}|"
+            f"{deal.origin}->{deal.destination}|"
+            f"{deal.depart_date.isoformat()}|{deal.return_date.isoformat()}"
+        )
 
     @staticmethod
     def _one_way_key(deal: OneWayDeal) -> str:

@@ -17,11 +17,13 @@ from src.config import (
     CURRENCY,
     DATE_STRIDE,
     DESTINATION,
+    DESTINATIONS,
     LCC_SEAT_SALE_BASE_PHP,
     MAX_SEARCHES,
     MAX_TRIP_DAYS,
     MIN_TRIP_DAYS,
     ORIGIN,
+    ORIGINS,
     PAL_SEAT_SALE_BASE_PHP,
     REQUEST_DELAY_SEC,
     WINDOW_END,
@@ -44,6 +46,8 @@ class FlightDeal:
     stops_outbound: int
     duration_outbound_min: int
     booking_url: str
+    origin: str = ORIGIN
+    destination: str = DESTINATION
 
     @property
     def airline_label(self) -> str:
@@ -78,6 +82,14 @@ class OneWayDeal:
     def airline_label(self) -> str:
         names = ", ".join(self.airlines) if self.airlines else self.airline_code
         return f"{names} ({self.airline_code})" if self.airline_code and self.airline_code not in names else names
+
+
+def generate_route_pairs(
+    origins: Iterable[str] = ORIGINS,
+    destinations: Iterable[str] = DESTINATIONS,
+) -> list[tuple[str, str]]:
+    """Generate all (origin, destination) pairs."""
+    return [(o, d) for o in origins for d in destinations]
 
 
 def generate_date_pairs(
@@ -118,12 +130,14 @@ def search_flights_for_dates(
     ret: date,
     retries: int = 1,
     airlines: list[str] | None = AIRLINE_FILTER,
+    origin: str = ORIGIN,
+    destination: str = DESTINATION,
 ) -> list[FlightDeal]:
     """Query Google Flights for a single round-trip date pair and return priced FlightDeals."""
     query = create_query(
         flights=[
-            FlightQuery(date=depart.isoformat(), from_airport=ORIGIN, to_airport=DESTINATION, airlines=airlines),
-            FlightQuery(date=ret.isoformat(), from_airport=DESTINATION, to_airport=ORIGIN, airlines=airlines),
+            FlightQuery(date=depart.isoformat(), from_airport=origin, to_airport=destination, airlines=airlines),
+            FlightQuery(date=ret.isoformat(), from_airport=destination, to_airport=origin, airlines=airlines),
         ],
         trip="round-trip",
         passengers=Passengers(adults=ADULTS),
@@ -160,18 +174,20 @@ def search_flights_for_dates(
                         stops_outbound=stops_outbound,
                         duration_outbound_min=duration_out,
                         booking_url=booking_url,
+                        origin=origin,
+                        destination=destination,
                     )
                 )
             return deals
         except FlightsNotFound:
-            logger.debug("No flights found for %s -> %s", depart, ret)
+            logger.debug("No flights found for %s->%s %s -> %s", origin, destination, depart, ret)
             return []
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
             if attempt < retries:
                 time.sleep(1.5 * (attempt + 1))
 
-    logger.warning("Failed to fetch %s -> %s: %s", depart, ret, last_exc)
+    logger.warning("Failed to fetch %s->%s %s -> %s: %s", origin, destination, depart, ret, last_exc)
     return []
 
 
@@ -233,21 +249,26 @@ def search_one_way_for_date(
 
 def scan_date_pairs(
     pairs: Iterable[tuple[date, date]],
+    routes: Iterable[tuple[str, str]] | None = None,
     max_searches: int = MAX_SEARCHES,
     delay_sec: float = REQUEST_DELAY_SEC,
 ) -> tuple[list[FlightDeal], int]:
-    """Scan date pairs and return (all_deals_sorted, queries_executed)."""
+    """Scan (route, date_pair) combinations and return (all_deals_sorted, queries_executed)."""
     all_deals: list[FlightDeal] = []
     executed = 0
+    route_list = list(routes) if routes is not None else generate_route_pairs()
+    pair_list = list(pairs)
 
-    for depart, ret in pairs:
-        if max_searches > 0 and executed >= max_searches:
-            break
-        deals = search_flights_for_dates(depart, ret)
-        all_deals.extend(deals)
-        executed += 1
-        if delay_sec > 0:
-            time.sleep(delay_sec)
+    for origin, dest in route_list:
+        for depart, ret in pair_list:
+            if max_searches > 0 and executed >= max_searches:
+                all_deals.sort(key=lambda d: (d.total_php, d.depart_date, d.trip_days))
+                return all_deals, executed
+            deals = search_flights_for_dates(depart, ret, origin=origin, destination=dest)
+            all_deals.extend(deals)
+            executed += 1
+            if delay_sec > 0:
+                time.sleep(delay_sec)
 
     all_deals.sort(key=lambda d: (d.total_php, d.depart_date, d.trip_days))
     return all_deals, executed
@@ -255,23 +276,27 @@ def scan_date_pairs(
 
 def scan_one_way_dates(
     dates: Iterable[date],
+    routes: Iterable[tuple[str, str]] | None = None,
     max_searches: int = MAX_SEARCHES,
     delay_sec: float = REQUEST_DELAY_SEC,
 ) -> tuple[list[OneWayDeal], int]:
-    """Scan both MNL->NRT and NRT->MNL 1-way dates and return (deals_sorted, queries_executed)."""
+    """Scan both outbound and return 1-way dates across all routes."""
     all_deals: list[OneWayDeal] = []
     executed = 0
+    route_list = list(routes) if routes is not None else generate_route_pairs()
+    date_list = list(dates)
 
-    for d in dates:
-        for frm, to in ((ORIGIN, DESTINATION), (DESTINATION, ORIGIN)):
-            if max_searches > 0 and executed >= max_searches:
-                all_deals.sort(key=lambda x: (x.total_php, x.flight_date))
-                return all_deals, executed
-            deals = search_one_way_for_date(d, frm, to)
-            all_deals.extend(deals)
-            executed += 1
-            if delay_sec > 0:
-                time.sleep(delay_sec)
+    for origin, dest in route_list:
+        for d in date_list:
+            for frm, to in ((origin, dest), (dest, origin)):
+                if max_searches > 0 and executed >= max_searches:
+                    all_deals.sort(key=lambda x: (x.total_php, x.flight_date))
+                    return all_deals, executed
+                deals = search_one_way_for_date(d, frm, to)
+                all_deals.extend(deals)
+                executed += 1
+                if delay_sec > 0:
+                    time.sleep(delay_sec)
 
     all_deals.sort(key=lambda x: (x.total_php, x.flight_date))
     return all_deals, executed

@@ -5,10 +5,22 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from src.baggage import estimate_baggage_fee
-from src.flight_search import FlightDeal, generate_date_pairs
+from src.flight_search import FlightDeal, generate_date_pairs, generate_route_pairs
 from src.seat_sale_monitor import SeatSaleAlert, detect_fare_seat_sales, extract_promos_from_html
 from src.state import AlertState
 from src.telegram_notifier import format_alert_message
+
+
+def test_generate_route_pairs() -> None:
+    routes = generate_route_pairs()
+    assert routes == [
+        ("MNL", "NRT"),
+        ("MNL", "NGO"),
+        ("MNL", "FUK"),
+        ("CRK", "NRT"),
+        ("CRK", "NGO"),
+        ("CRK", "FUK"),
+    ]
 
 
 def test_baggage_fees_for_target_airlines() -> None:

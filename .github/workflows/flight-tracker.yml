@@ -15,6 +15,10 @@ on:
         type: string
         default: '0'
 
+concurrency:
+  group: flight-tracker
+  cancel-in-progress: false
+
 jobs:
   track-flights:
     runs-on: ubuntu-latest
