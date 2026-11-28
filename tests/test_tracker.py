@@ -24,15 +24,19 @@ def test_generate_route_pairs() -> None:
 
 
 def test_baggage_fees_for_target_airlines() -> None:
+    from src.baggage import estimate_one_way_baggage_fee
+
     ceb = estimate_baggage_fee("5J", ["Cebu Pacific"], adults=2)
-    assert ceb.total_round_trip_php == 8_000  # 2000 * 2 adults * 2 ways
+    assert ceb.total_round_trip_php == 6_000  # 1x20kg out (2k) + 2x20kg back (4k)
     assert not ceb.included_in_base
+    assert estimate_one_way_baggage_fee("5J", ["Cebu Pacific"], is_return=False) == 2_000
+    assert estimate_one_way_baggage_fee("5J", ["Cebu Pacific"], is_return=True) == 4_000
 
     airasia = estimate_baggage_fee("Z2", ["Philippines AirAsia"], adults=2)
-    assert airasia.total_round_trip_php == 8_400  # 2100 * 2 * 2
+    assert airasia.total_round_trip_php == 6_300  # 2100 * 3 bags
 
     jetstar = estimate_baggage_fee("GK", ["Jetstar"], adults=2)
-    assert jetstar.total_round_trip_php == 9_600  # 2400 * 2 * 2
+    assert jetstar.total_round_trip_php == 7_200  # 2400 * 3 bags
 
     pal = estimate_baggage_fee("PR", ["Philippine Airlines"], adults=2)
     assert pal.total_round_trip_php == 0
@@ -41,7 +45,7 @@ def test_baggage_fees_for_target_airlines() -> None:
 
 def test_baggage_name_fallback() -> None:
     ceb = estimate_baggage_fee("", ["Cebu Pacific"], adults=2)
-    assert ceb.total_round_trip_php == 8_000
+    assert ceb.total_round_trip_php == 6_000
 
 
 def test_generate_date_pairs_window_and_durations() -> None:

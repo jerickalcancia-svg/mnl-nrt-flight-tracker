@@ -62,31 +62,39 @@ class BaggageEstimate:
     note: str
 
 
+# Outbound (PH -> JP): 1 pc x 20kg total
+# Return   (JP -> PH): 2 pcs x 20kg total (+optional upgrade of 1 bag to 30-32kg for pasalubong)
+OUTBOUND_BAGS = 1
+RETURN_BAGS = 2
+CEB_UPGRADE_TO_32KG_PHP = 3_300  # CEB +12kg (3 x 4kg @ PHP 1,100)
+
+
 def estimate_baggage_fee(
     airline_code: str,
     airline_names: list[str] | None = None,
     adults: int = ADULTS,
 ) -> BaggageEstimate:
-    """Estimate total 20kg checked baggage fee for `adults` round-trip (2 ways)."""
+    """Estimate round-trip baggage: 1x20kg outbound + 2x20kg return (pasalubong-ready)."""
     code = (airline_code or "").strip().upper()
     names = [n.strip().lower() for n in (airline_names or []) if n]
-    ways = 2
+    total_bags = OUTBOUND_BAGS + RETURN_BAGS  # 3 bags total (1 out, 2 back)
 
     if code in AIRLINE_BAG_FEE_PER_PAX_WAY_PHP:
-        per_way = AIRLINE_BAG_FEE_PER_PAX_WAY_PHP[code]
-        total = per_way * adults * ways
-        if per_way == 0:
+        per_bag = AIRLINE_BAG_FEE_PER_PAX_WAY_PHP[code]
+        total = per_bag * total_bags
+        if per_bag == 0:
             return BaggageEstimate(
                 per_pax_per_way_php=0,
                 total_round_trip_php=0,
                 included_in_base=True,
-                note="20kg+ checked bag included",
+                note="2×23kg/pax included (covers outbound + pasalubong return)",
             )
+        extra_note = f"; +₱{CEB_UPGRADE_TO_32KG_PHP:,} if 1 bag→32kg" if code == "5J" else ""
         return BaggageEstimate(
-            per_pax_per_way_php=per_way,
+            per_pax_per_way_php=per_bag,
             total_round_trip_php=total,
             included_in_base=False,
-            note=f"+₱{per_way:,}/pax/way × {adults} adults × 2 ways",
+            note=f"1×20kg out + 2×20kg back @ ₱{per_bag:,}/bag{extra_note}",
         )
 
     # Try matching by airline name (handles mixed/multi-carrier itineraries)
@@ -98,29 +106,40 @@ def estimate_baggage_fee(
                 break
 
     if matched_fees:
-        # Use max fee conservatively if mixed carriers
-        per_way = max(matched_fees)
-        total = per_way * adults * ways
-        if per_way == 0:
+        per_bag = max(matched_fees)
+        total = per_bag * total_bags
+        if per_bag == 0:
             return BaggageEstimate(
                 per_pax_per_way_php=0,
                 total_round_trip_php=0,
                 included_in_base=True,
-                note="20kg+ checked bag included",
+                note="2×23kg/pax included",
             )
         return BaggageEstimate(
-            per_pax_per_way_php=per_way,
+            per_pax_per_way_php=per_bag,
             total_round_trip_php=total,
             included_in_base=False,
-            note=f"+₱{per_way:,}/pax/way × {adults} adults × 2 ways",
+            note=f"1×20kg out + 2×20kg back @ ₱{per_bag:,}/bag",
         )
 
-    # Unknown carrier fallback
-    per_way = DEFAULT_UNKNOWN_LCC_FEE_PER_PAX_WAY_PHP
-    total = per_way * adults * ways
+    per_bag = DEFAULT_UNKNOWN_LCC_FEE_PER_PAX_WAY_PHP
+    total = per_bag * total_bags
     return BaggageEstimate(
-        per_pax_per_way_php=per_way,
+        per_pax_per_way_php=per_bag,
         total_round_trip_php=total,
         included_in_base=False,
-        note=f"+₱{per_way:,}/pax/way est. × {adults} adults × 2 ways",
+        note=f"1×20kg out + 2×20kg back est. @ ₱{per_bag:,}/bag",
     )
+
+
+def estimate_one_way_baggage_fee(
+    airline_code: str,
+    airline_names: list[str] | None = None,
+    is_return: bool = False,
+) -> int:
+    """Estimate 1-way baggage fee: 1x20kg outbound (PH->JP) or 2x20kg return (JP->PH)."""
+    est = estimate_baggage_fee(airline_code, airline_names)
+    if est.included_in_base:
+        return 0
+    bags = RETURN_BAGS if is_return else OUTBOUND_BAGS
+    return est.per_pax_per_way_php * bags

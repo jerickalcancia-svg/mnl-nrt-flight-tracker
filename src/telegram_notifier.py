@@ -72,7 +72,7 @@ def format_alert_message(
     lines: list[str] = [
         "<b>✈️ PH (MNL/CRK) ⇄ Japan (NRT/NGO/FUK) Tracker</b>",
         (
-            f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg bag each both ways • "
+            f"<i>{ADULTS} Adults • 1×20kg out + 2×20kg return • "
             "Jan 15–Feb 28, 2027 (8d / 7 nights)</i>"
         ),
         "<i>Includes fuel surcharge &amp; bags • Excludes airport travel tax</i>",

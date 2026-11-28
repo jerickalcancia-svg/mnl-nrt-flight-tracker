@@ -10,7 +10,7 @@ from typing import Iterable
 
 from fast_flights import FlightQuery, FlightsNotFound, Passengers, create_query, get_flights
 
-from src.baggage import BaggageEstimate, estimate_baggage_fee
+from src.baggage import BaggageEstimate, estimate_baggage_fee, estimate_one_way_baggage_fee
 from src.config import (
     ADULTS,
     AIRLINE_FILTER,
@@ -216,9 +216,8 @@ def search_one_way_for_date(
                     continue
                 item_airlines = tuple(item.airlines or [])
                 code = (item.type or "").strip().upper()
-                bag = estimate_baggage_fee(code, list(item_airlines), adults=ADULTS)
-                # 1-way baggage = half of round-trip baggage (2 adults * 1 way)
-                one_way_bag = bag.total_round_trip_php // 2
+                is_return = from_airport in DESTINATIONS
+                one_way_bag = estimate_one_way_baggage_fee(code, list(item_airlines), is_return=is_return)
                 total = int(item.price) + one_way_bag
                 segments = list(item.flights or [])
                 stops = max(0, len(segments) - 1) if segments else 0
