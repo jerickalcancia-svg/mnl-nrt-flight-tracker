@@ -152,8 +152,16 @@ def test_telegram_message_formatting() -> None:
     assert "₱33,400" in msg
     assert "Excludes airport travel tax" in msg
     assert "Cebu Pacific (5J)" in msg
+    assert "Book on Cebu Pacific" in msg
     assert "2027-01-20" in msg
     assert "a=1&amp;b=2" in msg
+
+    # When nothing is in budget, show cheapest overall WITHOUT Cebu Pacific booking link
+    expensive = FlightDeal(**{**super_deal.__dict__, "total_php": 42_000, "base_price_php": 34_000})
+    fallback_msg = format_alert_message([], [], best_overall=expensive)
+    assert "Cheapest Right Now" in fallback_msg
+    assert "₱42,000" in fallback_msg
+    assert "Book on Cebu Pacific" not in fallback_msg
 
 
 def test_telegram_multiple_chat_ids(monkeypatch) -> None:

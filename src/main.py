@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Executed %d 1-way queries, collected %d priced 1-way options.", ow_executed, len(one_way_deals))
 
     best_overall = deals[0] if deals else None
+    best_one_way = one_way_deals[0] if one_way_deals else None
     if best_overall:
         logger.info(
             "Best RT overall: ₱%s total (base ₱%s + bags ₱%s) on %s (%s -> %s, %dd)",
@@ -83,14 +84,20 @@ def main(argv: list[str] | None = None) -> int:
         sales_to_alert = [s for s in all_sales if state.should_alert_sale(s, now=now)]
 
     if not deals_to_alert and not ow_to_alert and not sales_to_alert:
-        logger.info("No new alerts to send.")
-        return 0
+        if not best_overall and not best_one_way:
+            logger.info("No flights or alerts to send.")
+            return 0
+        # Send cheapest-right-now update (deduplicated via best_overall if present)
+        if not args.no_dedup and best_overall and not state.should_alert_deal(best_overall, now=now):
+            logger.info("Cheapest overall already reported recently; skipping duplicate.")
+            return 0
 
     message = format_alert_message(
         deals_to_alert,
         sales_to_alert,
         best_overall=best_overall,
         one_way_deals=ow_to_alert,
+        best_one_way=best_one_way,
     )
     sent = send_telegram_message(message, dry_run=args.dry_run)
 
@@ -101,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
             state.mark_one_way_alerted(ow, now=now)
         for s in sales_to_alert:
             state.mark_sale_alerted(s, now=now)
+        if not deals_to_alert and best_overall:
+            state.mark_deal_alerted(best_overall, now=now)
         state.save()
         logger.info("Alert sent to Telegram and state saved.")
 

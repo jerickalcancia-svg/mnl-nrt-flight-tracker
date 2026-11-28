@@ -19,16 +19,37 @@ TELEGRAM_API_TEMPLATE = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_MESSAGE_LEN = 3900
 
 
-def _format_deal_line(idx: int, deal: FlightDeal) -> str:
+def _ceb_round_trip_url(origin: str, dest: str, depart: str, ret: str, adults: int) -> str:
+    return (
+        f"https://www.cebupacificair.com/en-PH/booking/select-flight"
+        f"?o1={origin}&d1={dest}&dd1={depart}&o2={dest}&d2={origin}&dd2={ret}&adt={adults}&chd=0&inf=0"
+    )
+
+
+def _ceb_one_way_url(origin: str, dest: str, flight_date: str, adults: int) -> str:
+    return (
+        f"https://www.cebupacificair.com/en-PH/booking/select-flight"
+        f"?o1={origin}&d1={dest}&dd1={flight_date}&adt={adults}&chd=0&inf=0"
+    )
+
+
+def _format_deal_line(idx: int, deal: FlightDeal, include_ceb_link: bool = True) -> str:
     stops = "Nonstop" if deal.stops_outbound == 0 else f"{deal.stops_outbound} stop"
     airline = html.escape(deal.airline_label)
     bag_note = html.escape(deal.baggage.note)
-    url = html.escape(deal.booking_url, quote=True)
+    gf_url = html.escape(deal.booking_url, quote=True)
+    links = f"<a href=\"{gf_url}\">Google Flights</a>"
+    if include_ceb_link and (deal.airline_code.upper() == "5J" or "cebu pacific" in " ".join(deal.airlines).lower()):
+        ceb_url = html.escape(
+            _ceb_round_trip_url("MNL", "NRT", deal.depart_date.isoformat(), deal.return_date.isoformat(), ADULTS),
+            quote=True,
+        )
+        links = f"<a href=\"{ceb_url}\">Book on Cebu Pacific</a> | {links}"
     return (
         f"{idx}. <b>₱{deal.total_php:,}</b> — {deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
         f"   • {airline} ({stops})\n"
         f"   • Fare+Fuel: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
-        f"   • <a href=\"{url}\">View on Google Flights</a>"
+        f"   • {links}"
     )
 
 
@@ -37,6 +58,7 @@ def format_alert_message(
     seat_sales: Sequence[SeatSaleAlert],
     best_overall: FlightDeal | None = None,
     one_way_deals: Sequence[OneWayDeal] = (),
+    best_one_way: OneWayDeal | None = None,
     max_deals_shown: int = 8,
 ) -> str:
     """Build an HTML-formatted Telegram message summarizing deals, 1-way fares, and seat sales."""
@@ -56,7 +78,7 @@ def format_alert_message(
     if super_deals:
         lines.append(f"<b>🚨 SUPER DEAL — Under ₱{SUPER_DEAL_THRESHOLD_PHP:,} ({len(super_deals)} found):</b>")
         for idx, deal in enumerate(super_deals[:max_deals_shown], start=1):
-            lines.append(_format_deal_line(idx, deal))
+            lines.append(_format_deal_line(idx, deal, include_ceb_link=True))
         if len(super_deals) > max_deals_shown:
             lines.append(f"<i>…and {len(super_deals) - max_deals_shown} more under ₱{SUPER_DEAL_THRESHOLD_PHP:,}.</i>")
         lines.append("")
@@ -66,7 +88,7 @@ def format_alert_message(
             f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(regular_deals)} found):</b>"
         )
         for idx, deal in enumerate(regular_deals[:max_deals_shown], start=1):
-            lines.append(_format_deal_line(idx, deal))
+            lines.append(_format_deal_line(idx, deal, include_ceb_link=True))
         if len(regular_deals) > max_deals_shown:
             lines.append(f"<i>…and {len(regular_deals) - max_deals_shown} more under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
         lines.append("")
@@ -75,11 +97,18 @@ def format_alert_message(
         lines.append(f"<b>🎫 Cheap 1-Way Deals — Under ₱{ONE_WAY_THRESHOLD_PHP:,} ({len(one_way_deals)} found):</b>")
         for idx, ow in enumerate(one_way_deals[:max_deals_shown], start=1):
             stops = "Nonstop" if ow.stops == 0 else f"{ow.stops} stop"
-            url = html.escape(ow.booking_url, quote=True)
+            gf_url = html.escape(ow.booking_url, quote=True)
+            links = f"<a href=\"{gf_url}\">Google Flights</a>"
+            if ow.airline_code.upper() == "5J" or "cebu pacific" in " ".join(ow.airlines).lower():
+                ceb_url = html.escape(
+                    _ceb_one_way_url(ow.from_airport, ow.to_airport, ow.flight_date.isoformat(), ADULTS),
+                    quote=True,
+                )
+                links = f"<a href=\"{ceb_url}\">Book on Cebu Pacific</a> | {links}"
             lines.append(
                 f"{idx}. <b>₱{ow.total_php:,}</b> — {ow.from_airport} → {ow.to_airport} on {ow.flight_date}\n"
                 f"   • {html.escape(ow.airline_label)} ({stops}) | Base: ₱{ow.base_price_php:,} + Bag: ₱{ow.bag_fee_php:,}\n"
-                f"   • <a href=\"{url}\">View 1-Way</a>"
+                f"   • {links}"
             )
         lines.append("")
 
@@ -92,12 +121,19 @@ def format_alert_message(
             lines.append(f"• <b>{airline}</b>: {title} (<a href=\"{url}\">Link</a>)")
         lines.append("")
 
-    if best_overall and not cheap_deals:
+    if not cheap_deals and best_overall:
         stops = "Nonstop" if best_overall.stops_outbound == 0 else f"{best_overall.stops_outbound} stop"
         lines.append(
-            f"<b>📊 Best Overall Right Now:</b> ₱{best_overall.total_php:,} "
-            f"({html.escape(best_overall.airline_label)}, {stops}, "
-            f"{best_overall.depart_date} → {best_overall.return_date})"
+            f"<b>📊 No RT under ₱{PRICE_THRESHOLD_PHP:,} yet — Cheapest Right Now:</b>\n"
+            f"• <b>₱{best_overall.total_php:,}</b> ({html.escape(best_overall.airline_label)}, {stops}, "
+            f"{best_overall.depart_date} → {best_overall.return_date}, "
+            f"Fare+Fuel: ₱{best_overall.base_price_php:,} + Bags: ₱{best_overall.baggage.total_round_trip_php:,})"
+        )
+    if not one_way_deals and best_one_way and not cheap_deals:
+        lines.append(
+            f"• <b>Cheapest 1-Way:</b> ₱{best_one_way.total_php:,} "
+            f"({best_one_way.from_airport} → {best_one_way.to_airport} on {best_one_way.flight_date}, "
+            f"Base: ₱{best_one_way.base_price_php:,} + Bag: ₱{best_one_way.bag_fee_php:,})"
         )
 
     return "\n".join(lines).strip()
