@@ -5,7 +5,7 @@ Automated GitHub Actions workflow (runs every 30 minutes) that tracks round-trip
 ## Alert Triggers
 
 Sends a Telegram notification when either:
-1. **Total round-trip cost < ₱30,000** for 2 adults (base fare + 20kg checked baggage each both ways), or
+1. **Final round-trip cost < ₱35,000** for 2 adults (includes fare + fuel surcharge + 20kg checked baggage each both ways; excludes Philippine travel tax paid at the airport) — with **< ₱30,000** highlighted as a **🚨 SUPER DEAL**, or
 2. A **Cebu Pacific / Philippine Airlines (PAL) / AirAsia PH seat sale** is detected (via official promo pages or promo-level base fares).
 
 ## 20kg Checked Baggage Fee Model (2 Adults, Round-Trip)

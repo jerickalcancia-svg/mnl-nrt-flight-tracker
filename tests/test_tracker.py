@@ -119,10 +119,10 @@ def test_alert_state_dedup_and_price_drop(tmp_path) -> None:
 
 
 def test_telegram_message_formatting() -> None:
-    deal = FlightDeal(
+    super_deal = FlightDeal(
         depart_date=date(2027, 1, 20),
-        return_date=date(2027, 1, 29),
-        trip_days=9,
+        return_date=date(2027, 1, 27),
+        trip_days=7,
         airline_code="5J",
         airlines=("Cebu Pacific",),
         base_price_php=20_000,
@@ -132,8 +132,25 @@ def test_telegram_message_formatting() -> None:
         duration_outbound_min=265,
         booking_url="https://www.google.com/travel/flights?a=1&b=2",
     )
-    msg = format_alert_message([deal], [])
+    regular_deal = FlightDeal(
+        depart_date=date(2027, 2, 1),
+        return_date=date(2027, 2, 8),
+        trip_days=7,
+        airline_code="Z2",
+        airlines=("Philippines AirAsia",),
+        base_price_php=25_000,
+        baggage=estimate_baggage_fee("Z2", ["Philippines AirAsia"]),
+        total_php=33_400,
+        stops_outbound=0,
+        duration_outbound_min=270,
+        booking_url="https://www.google.com/travel/flights?c=3",
+    )
+    msg = format_alert_message([super_deal, regular_deal], [])
+    assert "SUPER DEAL" in msg
     assert "₱28,000" in msg
+    assert "Under ₱35,000" in msg
+    assert "₱33,400" in msg
+    assert "Excludes airport travel tax" in msg
     assert "Cebu Pacific (5J)" in msg
     assert "2027-01-20" in msg
     assert "a=1&amp;b=2" in msg

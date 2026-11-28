@@ -9,7 +9,7 @@ from typing import Sequence
 
 import requests
 
-from src.config import ADULTS, BAGGAGE_KG_PER_PAX, PRICE_THRESHOLD_PHP
+from src.config import ADULTS, BAGGAGE_KG_PER_PAX, PRICE_THRESHOLD_PHP, SUPER_DEAL_THRESHOLD_PHP
 from src.flight_search import FlightDeal
 from src.seat_sale_monitor import SeatSaleAlert
 
@@ -17,6 +17,19 @@ logger = logging.getLogger(__name__)
 
 TELEGRAM_API_TEMPLATE = "https://api.telegram.org/bot{token}/sendMessage"
 MAX_MESSAGE_LEN = 3900
+
+
+def _format_deal_line(idx: int, deal: FlightDeal) -> str:
+    stops = "Nonstop" if deal.stops_outbound == 0 else f"{deal.stops_outbound} stop"
+    airline = html.escape(deal.airline_label)
+    bag_note = html.escape(deal.baggage.note)
+    url = html.escape(deal.booking_url, quote=True)
+    return (
+        f"{idx}. <b>₱{deal.total_php:,}</b> — {deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
+        f"   • {airline} ({stops})\n"
+        f"   • Fare+Fuel: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
+        f"   • <a href=\"{url}\">View on Google Flights</a>"
+    )
 
 
 def format_alert_message(
@@ -28,25 +41,33 @@ def format_alert_message(
     """Build an HTML-formatted Telegram message summarizing deals and seat sales."""
     lines: list[str] = [
         "<b>✈️ MNL ⇄ NRT Flight Tracker Alert</b>",
-        f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg checked bag each both ways • Jan 15–Feb 28, 2027 (8d / 7 nights)</i>",
+        (
+            f"<i>{ADULTS} Adults • {BAGGAGE_KG_PER_PAX}kg bag each both ways • "
+            "Jan 15–Feb 28, 2027 (8d / 7 nights)</i>"
+        ),
+        "<i>Includes fuel surcharge &amp; bags • Excludes airport travel tax</i>",
         "",
     ]
 
-    if cheap_deals:
-        lines.append(f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(cheap_deals)} found):</b>")
-        for idx, deal in enumerate(cheap_deals[:max_deals_shown], start=1):
-            stops = "Nonstop" if deal.stops_outbound == 0 else f"{deal.stops_outbound} stop"
-            airline = html.escape(deal.airline_label)
-            bag_note = html.escape(deal.baggage.note)
-            url = html.escape(deal.booking_url, quote=True)
-            lines.append(
-                f"{idx}. <b>₱{deal.total_php:,}</b> — {deal.depart_date} → {deal.return_date} ({deal.trip_days}d)\n"
-                f"   • {airline} ({stops})\n"
-                f"   • Base: ₱{deal.base_price_php:,} | Bags: ₱{deal.baggage.total_round_trip_php:,} ({bag_note})\n"
-                f"   • <a href=\"{url}\">View on Google Flights</a>"
-            )
-        if len(cheap_deals) > max_deals_shown:
-            lines.append(f"<i>…and {len(cheap_deals) - max_deals_shown} more deals under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
+    super_deals = [d for d in cheap_deals if d.total_php < SUPER_DEAL_THRESHOLD_PHP]
+    regular_deals = [d for d in cheap_deals if d.total_php >= SUPER_DEAL_THRESHOLD_PHP]
+
+    if super_deals:
+        lines.append(f"<b>🚨 SUPER DEAL — Under ₱{SUPER_DEAL_THRESHOLD_PHP:,} ({len(super_deals)} found):</b>")
+        for idx, deal in enumerate(super_deals[:max_deals_shown], start=1):
+            lines.append(_format_deal_line(idx, deal))
+        if len(super_deals) > max_deals_shown:
+            lines.append(f"<i>…and {len(super_deals) - max_deals_shown} more under ₱{SUPER_DEAL_THRESHOLD_PHP:,}.</i>")
+        lines.append("")
+
+    if regular_deals:
+        lines.append(
+            f"<b>🔥 Under ₱{PRICE_THRESHOLD_PHP:,} Total ({len(regular_deals)} found):</b>"
+        )
+        for idx, deal in enumerate(regular_deals[:max_deals_shown], start=1):
+            lines.append(_format_deal_line(idx, deal))
+        if len(regular_deals) > max_deals_shown:
+            lines.append(f"<i>…and {len(regular_deals) - max_deals_shown} more under ₱{PRICE_THRESHOLD_PHP:,}.</i>")
         lines.append("")
 
     if seat_sales:

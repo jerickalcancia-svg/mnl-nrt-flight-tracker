@@ -19,9 +19,11 @@ ADULTS = 2
 BAGGAGE_KG_PER_PAX = 20
 CURRENCY = "PHP"
 
-# Alert when total round-trip cost for 2 adults (including 20kg checked bag each both ways)
-# is strictly below this threshold in PHP.
-PRICE_THRESHOLD_PHP = int(os.getenv("PRICE_THRESHOLD_PHP", "30000"))
+# Alert when total round-trip cost for 2 adults (including fuel surcharge + 20kg checked bag
+# each both ways, excluding airport travel tax) is strictly below this threshold in PHP.
+PRICE_THRESHOLD_PHP = int(os.getenv("PRICE_THRESHOLD_PHP", "35000"))
+# Highlight deals much cheaper than 30k-35k as a Super Deal.
+SUPER_DEAL_THRESHOLD_PHP = int(os.getenv("SUPER_DEAL_THRESHOLD_PHP", "30000"))
 
 # Promo / seat-sale fare detection thresholds (base fare for 2 adults RT before baggage)
 LCC_SEAT_SALE_BASE_PHP = int(os.getenv("LCC_SEAT_SALE_BASE_PHP", "14000"))

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from src.config import ALERT_COOLDOWN_HOURS, PRICE_DROP_RE_ALERT_PHP, STATE_FILE
+from src.config import ALERT_COOLDOWN_HOURS, PRICE_DROP_RE_ALERT_PHP, STATE_FILE, SUPER_DEAL_THRESHOLD_PHP
 from src.flight_search import FlightDeal
 from src.seat_sale_monitor import SeatSaleAlert
 
@@ -50,6 +50,8 @@ class AlertState:
 
         prev_price = int(prev.get("total_php", 0))
         if deal.total_php <= prev_price - PRICE_DROP_RE_ALERT_PHP:
+            return True
+        if prev_price >= SUPER_DEAL_THRESHOLD_PHP and deal.total_php < SUPER_DEAL_THRESHOLD_PHP:
             return True
 
         last_ts_str = prev.get("alerted_at")
