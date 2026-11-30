@@ -20,6 +20,7 @@ from src.config import (
     DESTINATIONS,
     LCC_SEAT_SALE_BASE_PHP,
     MAX_SEARCHES,
+    MAX_STOPS,
     MAX_TRIP_DAYS,
     MIN_TRIP_DAYS,
     ORIGIN,
@@ -132,16 +133,18 @@ def search_flights_for_dates(
     airlines: list[str] | None = AIRLINE_FILTER,
     origin: str = ORIGIN,
     destination: str = DESTINATION,
+    max_stops: int | None = MAX_STOPS,
 ) -> list[FlightDeal]:
     """Query Google Flights for a single round-trip date pair and return priced FlightDeals."""
     query = create_query(
         flights=[
-            FlightQuery(date=depart.isoformat(), from_airport=origin, to_airport=destination, airlines=airlines),
-            FlightQuery(date=ret.isoformat(), from_airport=destination, to_airport=origin, airlines=airlines),
+            FlightQuery(date=depart.isoformat(), from_airport=origin, to_airport=destination, airlines=airlines, max_stops=max_stops),
+            FlightQuery(date=ret.isoformat(), from_airport=destination, to_airport=origin, airlines=airlines, max_stops=max_stops),
         ],
         trip="round-trip",
         passengers=Passengers(adults=ADULTS),
         currency=CURRENCY,
+        max_stops=max_stops,
     )
     booking_url = query.url()
     trip_days = (ret - depart).days
@@ -154,12 +157,14 @@ def search_flights_for_dates(
             for item in results:
                 if not item.price or item.price <= 0:
                     continue
+                segments = list(item.flights or [])
+                stops_outbound = max(0, len(segments) - 1) if segments else 0
+                if max_stops is not None and stops_outbound > max_stops:
+                    continue
                 item_airlines = tuple(item.airlines or [])
                 code = (item.type or "").strip().upper()
                 bag = estimate_baggage_fee(code, list(item_airlines), adults=ADULTS)
                 total = int(item.price) + bag.total_round_trip_php
-                segments = list(item.flights or [])
-                stops_outbound = max(0, len(segments) - 1) if segments else 0
                 duration_out = sum(s.duration or 0 for s in segments)
                 deals.append(
                     FlightDeal(
@@ -197,13 +202,15 @@ def search_one_way_for_date(
     to_airport: str,
     retries: int = 1,
     airlines: list[str] | None = AIRLINE_FILTER,
+    max_stops: int | None = MAX_STOPS,
 ) -> list[OneWayDeal]:
     """Query Google Flights for a 1-way flight and return priced OneWayDeals."""
     query = create_query(
-        flights=[FlightQuery(date=flight_date.isoformat(), from_airport=from_airport, to_airport=to_airport, airlines=airlines)],
+        flights=[FlightQuery(date=flight_date.isoformat(), from_airport=from_airport, to_airport=to_airport, airlines=airlines, max_stops=max_stops)],
         trip="one-way",
         passengers=Passengers(adults=ADULTS),
         currency=CURRENCY,
+        max_stops=max_stops,
     )
     booking_url = query.url()
     last_exc: Exception | None = None
@@ -213,6 +220,10 @@ def search_one_way_for_date(
             deals: list[OneWayDeal] = []
             for item in results:
                 if not item.price or item.price <= 0:
+                    continue
+                segments = list(item.flights or [])
+                stops = max(0, len(segments) - 1) if segments else 0
+                if max_stops is not None and stops > max_stops:
                     continue
                 item_airlines = tuple(item.airlines or [])
                 code = (item.type or "").strip().upper()

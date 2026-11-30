@@ -42,6 +42,7 @@ LCC_SEAT_SALE_BASE_PHP = int(os.getenv("LCC_SEAT_SALE_BASE_PHP", "14000"))
 PAL_SEAT_SALE_BASE_PHP = int(os.getenv("PAL_SEAT_SALE_BASE_PHP", "24000"))
 
 # Search behavior (stride=2 keeps 6-route scans under ~8 minutes)
+MAX_STOPS: int | None = int(os.getenv("MAX_STOPS", "0")) if os.getenv("MAX_STOPS", "0").strip() != "" else None
 DATE_STRIDE = max(1, int(os.getenv("DATE_STRIDE", "2")))
 MAX_SEARCHES = int(os.getenv("MAX_SEARCHES", "0"))  # 0 = unlimited (all combinations)
 REQUEST_DELAY_SEC = float(os.getenv("REQUEST_DELAY_SEC", "0.5"))

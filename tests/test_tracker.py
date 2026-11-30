@@ -12,6 +12,9 @@ from src.telegram_notifier import format_alert_message
 
 
 def test_generate_route_pairs() -> None:
+    from src.config import MAX_STOPS
+
+    assert MAX_STOPS == 0
     routes = generate_route_pairs()
     assert routes == [
         ("MNL", "NRT"),
