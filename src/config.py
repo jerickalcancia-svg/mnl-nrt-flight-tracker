@@ -17,9 +17,9 @@ DESTINATION = DESTINATIONS[0]
 WINDOW_START = date(2027, 1, 15)
 WINDOW_END = date(2027, 2, 28)
 
-# 7 nights = 8 calendar days inclusive of departure and return flight days
-MIN_TRIP_DAYS = 7
-MAX_TRIP_DAYS = 7
+# 5–9 nights = 6–10 calendar days inclusive of departure and return flight days
+MIN_TRIP_DAYS = 5
+MAX_TRIP_DAYS = 9
 
 ADULTS = 2
 BAGGAGE_KG_PER_PAX = 20
@@ -45,7 +45,7 @@ PAL_SEAT_SALE_BASE_PHP = int(os.getenv("PAL_SEAT_SALE_BASE_PHP", "24000"))
 MAX_STOPS: int | None = int(os.getenv("MAX_STOPS", "0")) if os.getenv("MAX_STOPS", "0").strip() != "" else None
 DATE_STRIDE = max(1, int(os.getenv("DATE_STRIDE", "2")))
 MAX_SEARCHES = int(os.getenv("MAX_SEARCHES", "0"))  # 0 = unlimited (all combinations)
-REQUEST_DELAY_SEC = float(os.getenv("REQUEST_DELAY_SEC", "0.5"))
+REQUEST_DELAY_SEC = float(os.getenv("REQUEST_DELAY_SEC", "0.25"))
 
 # Alert deduplication
 ALERT_COOLDOWN_HOURS = int(os.getenv("ALERT_COOLDOWN_HOURS", "24"))

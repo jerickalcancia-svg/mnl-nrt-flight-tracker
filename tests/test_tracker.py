@@ -57,7 +57,7 @@ def test_generate_date_pairs_window_and_durations() -> None:
     for dep, ret in pairs:
         assert date(2027, 1, 15) <= dep <= date(2027, 2, 28)
         assert date(2027, 1, 15) <= ret <= date(2027, 2, 28)
-        assert (ret - dep).days == 7  # 8 calendar days inclusive of flight days
+        assert 5 <= (ret - dep).days <= 9  # 6–10 calendar days inclusive of flight days
 
 
 def test_seat_sale_html_extraction_and_fare_detection() -> None:
