@@ -9,7 +9,7 @@ ORIGINS: list[str] = [
     o.strip().upper() for o in os.getenv("ORIGINS", "MNL,CRK").split(",") if o.strip()
 ]
 DESTINATIONS: list[str] = [
-    d.strip().upper() for d in os.getenv("DESTINATIONS", "NRT,NGO,FUK").split(",") if d.strip()
+    d.strip().upper() for d in os.getenv("DESTINATIONS", "NRT").split(",") if d.strip()
 ]
 ORIGIN = ORIGINS[0]
 DESTINATION = DESTINATIONS[0]

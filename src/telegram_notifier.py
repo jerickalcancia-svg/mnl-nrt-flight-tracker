@@ -79,7 +79,7 @@ def format_alert_message(
 ) -> str:
     """Build an HTML-formatted Telegram message summarizing deals, 1-way fares, and seat sales."""
     lines: list[str] = [
-        "<b>✈️ PH ⇄ Japan Flight Tracker</b>",
+        "<b>✈️ PH (MNL/CRK) ⇄ Narita (NRT) Tracker</b>",
         f"<i>{ADULTS} Adults • Direct flights only • 1×20kg Out + 2×20kg Back • 6–10d (5–9N)</i>",
         "<i>Includes fuel surcharge &amp; bags • Excl. airport travel tax</i>",
         "",

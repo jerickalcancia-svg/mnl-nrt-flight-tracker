@@ -18,11 +18,7 @@ def test_generate_route_pairs() -> None:
     routes = generate_route_pairs()
     assert routes == [
         ("MNL", "NRT"),
-        ("MNL", "NGO"),
-        ("MNL", "FUK"),
         ("CRK", "NRT"),
-        ("CRK", "NGO"),
-        ("CRK", "FUK"),
     ]
 
 
