@@ -168,6 +168,7 @@ def test_telegram_message_formatting() -> None:
     assert "Excl. airport travel tax" in msg
     assert "Cebu Pacific (5J)" in msg
     assert "Book on Cebu Pacific" in msg
+    assert "cheapflights.com.ph/flight-search/MNL-NRT/2027-01-20/2027-01-27/2adults" in msg
     assert "Jan 20 → Jan 27, 2027" in msg
     assert "a=1&amp;b=2" in msg
 
@@ -176,6 +177,7 @@ def test_telegram_message_formatting() -> None:
     fallback_msg = format_alert_message([], [], best_overall=expensive)
     assert "Cheapest Round-Trip" in fallback_msg
     assert "₱42,000" in fallback_msg
+    assert "Compare on Cheapflights" in fallback_msg
     assert "Book on Cebu Pacific" not in fallback_msg
 
 

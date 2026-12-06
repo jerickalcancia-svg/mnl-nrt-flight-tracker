@@ -33,6 +33,20 @@ def _ceb_one_way_url(origin: str, dest: str, flight_date: str, adults: int) -> s
     )
 
 
+def _cheapflights_round_trip_url(origin: str, dest: str, depart: str, ret: str, adults: int) -> str:
+    return (
+        f"https://www.cheapflights.com.ph/flight-search/"
+        f"{origin}-{dest}/{depart}/{ret}/{adults}adults?fs=stops=0&sort=price_a"
+    )
+
+
+def _cheapflights_one_way_url(origin: str, dest: str, flight_date: str, adults: int) -> str:
+    return (
+        f"https://www.cheapflights.com.ph/flight-search/"
+        f"{origin}-{dest}/{flight_date}/{adults}adults?fs=stops=0&sort=price_a"
+    )
+
+
 def _fmt_date(d) -> str:
     return d.strftime("%b %-d")
 
@@ -46,7 +60,13 @@ def _format_deal_line(idx: int, deal: FlightDeal, include_ceb_link: bool = True)
     airline = html.escape(deal.airline_label)
     bag_note = html.escape(deal.baggage.note)
     gf_url = html.escape(deal.booking_url, quote=True)
-    links = f"<a href=\"{gf_url}\">Google Flights</a>"
+    cf_url = html.escape(
+        _cheapflights_round_trip_url(
+            deal.origin, deal.destination, deal.depart_date.isoformat(), deal.return_date.isoformat(), ADULTS
+        ),
+        quote=True,
+    )
+    links = f"<a href=\"{gf_url}\">Google Flights</a> | <a href=\"{cf_url}\">Cheapflights</a>"
     names_lower = " ".join(deal.airlines).lower()
     if include_ceb_link:
         if deal.airline_code.upper() == "5J" or "cebu pacific" in names_lower:
@@ -114,7 +134,11 @@ def format_alert_message(
         for idx, ow in enumerate(one_way_deals[:max_deals_shown], start=1):
             stops = "Nonstop" if ow.stops == 0 else f"{ow.stops} stop"
             gf_url = html.escape(ow.booking_url, quote=True)
-            links = f"<a href=\"{gf_url}\">Google Flights</a>"
+            cf_url = html.escape(
+                _cheapflights_one_way_url(ow.from_airport, ow.to_airport, ow.flight_date.isoformat(), ADULTS),
+                quote=True,
+            )
+            links = f"<a href=\"{gf_url}\">Google Flights</a> | <a href=\"{cf_url}\">Cheapflights</a>"
             if ow.airline_code.upper() == "5J" or "cebu pacific" in " ".join(ow.airlines).lower():
                 ceb_url = html.escape(
                     _ceb_one_way_url(ow.from_airport, ow.to_airport, ow.flight_date.isoformat(), ADULTS),
@@ -140,6 +164,16 @@ def format_alert_message(
 
     if not cheap_deals and best_overall:
         stops = "Nonstop" if best_overall.stops_outbound == 0 else f"{best_overall.stops_outbound} stop"
+        cf_rt_url = html.escape(
+            _cheapflights_round_trip_url(
+                best_overall.origin,
+                best_overall.destination,
+                best_overall.depart_date.isoformat(),
+                best_overall.return_date.isoformat(),
+                ADULTS,
+            ),
+            quote=True,
+        )
         lines.extend([
             f"<b>📊 No RT under ₱{PRICE_THRESHOLD_PHP:,} yet</b>",
             "",
@@ -148,9 +182,19 @@ def format_alert_message(
             f"📍 {best_overall.origin} ⇄ {best_overall.destination} • {html.escape(best_overall.airline_label)} • {stops}",
             f"📅 {_fmt_date(best_overall.depart_date)} → {_fmt_date_year(best_overall.return_date)} ({best_overall.trip_days + 1}d / {best_overall.trip_days}N)",
             f"🧾 Fare+Fuel: ₱{best_overall.base_price_php:,} + Bags: ₱{best_overall.baggage.total_round_trip_php:,}",
+            f"🔗 <a href=\"{cf_rt_url}\">Compare on Cheapflights</a>",
         ])
     if not one_way_deals and best_one_way and not cheap_deals:
         stops_ow = "Nonstop" if best_one_way.stops == 0 else f"{best_one_way.stops} stop"
+        cf_ow_url = html.escape(
+            _cheapflights_one_way_url(
+                best_one_way.from_airport,
+                best_one_way.to_airport,
+                best_one_way.flight_date.isoformat(),
+                ADULTS,
+            ),
+            quote=True,
+        )
         lines.extend([
             "",
             "<b>Cheapest 1-Way:</b>",
@@ -158,6 +202,7 @@ def format_alert_message(
             f"📍 {best_one_way.from_airport} → {best_one_way.to_airport} • {html.escape(best_one_way.airline_label)} • {stops_ow}",
             f"📅 {_fmt_date_year(best_one_way.flight_date)}",
             f"🧾 Base: ₱{best_one_way.base_price_php:,} + Bag: ₱{best_one_way.bag_fee_php:,}",
+            f"🔗 <a href=\"{cf_ow_url}\">Compare on Cheapflights</a>",
         ])
 
     return "\n".join(lines).strip()
